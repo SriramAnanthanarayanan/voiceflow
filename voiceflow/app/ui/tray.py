@@ -34,6 +34,8 @@ class SystemTray:
         on_toggle_enabled: Optional[Callable[[bool], None]] = None,
         on_settings: Optional[Callable[[], None]] = None,
         on_exit: Optional[Callable[[], None]] = None,
+        on_toggle_startup: Optional[Callable[[bool], None]] = None,
+        startup_enabled: bool = False,
     ):
         """
         Initialize tray icon.
@@ -42,10 +44,14 @@ class SystemTray:
             on_toggle_enabled: Called with new enabled state
             on_settings: Called when Settings clicked
             on_exit: Called when Exit clicked
+            on_toggle_startup: Called with new start-with-Windows state
+            startup_enabled: Initial checked state of the startup item
         """
         self._on_toggle_enabled = on_toggle_enabled
         self._on_settings = on_settings
         self._on_exit = on_exit
+        self._on_toggle_startup = on_toggle_startup
+        self._startup_enabled = startup_enabled
         self._enabled = True
 
         self._icon_active = _make_icon("#4CAF50")
@@ -70,6 +76,13 @@ class SystemTray:
         settings_action.triggered.connect(self._handle_settings)
         self._menu.addAction(settings_action)
         self._settings_action = settings_action
+
+        startup_action = QAction("Start with Windows")
+        startup_action.setCheckable(True)
+        startup_action.setChecked(self._startup_enabled)
+        startup_action.triggered.connect(self._handle_toggle_startup)
+        self._menu.addAction(startup_action)
+        self._startup_action = startup_action
 
         self._menu.addSeparator()
 
@@ -120,6 +133,14 @@ class SystemTray:
     def _handle_settings(self) -> None:
         if self._on_settings:
             self._on_settings()
+
+    def _handle_toggle_startup(self, checked: bool) -> None:
+        if self._on_toggle_startup:
+            self._on_toggle_startup(checked)
+
+    def set_startup_checked(self, checked: bool) -> None:
+        """Sync the startup menu checkbox (e.g., after a failed toggle)."""
+        self._startup_action.setChecked(checked)
 
     def _handle_exit(self) -> None:
         logger.info("Exit requested from tray")

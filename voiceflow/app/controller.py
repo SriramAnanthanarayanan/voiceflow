@@ -5,6 +5,7 @@ import threading
 from voiceflow.app.audio import AudioRecorder
 from voiceflow.app.clipboard import TextPaster
 from voiceflow.app.config import Settings, SettingsStore
+from voiceflow.app.config import startup
 from voiceflow.app.hotkeys import HotkeyListener
 from voiceflow.app.speech import WhisperTranscriber
 from voiceflow.app.ui import Overlay, SystemTray
@@ -37,6 +38,8 @@ class AppController:
             on_toggle_enabled=self._on_toggle_enabled,
             on_settings=self._on_settings,
             on_exit=self._on_exit,
+            on_toggle_startup=self._on_toggle_startup,
+            startup_enabled=startup.is_startup_enabled(),
         )
 
         self.hotkeys = HotkeyListener(hotkey=self.settings.hotkey)
@@ -139,6 +142,16 @@ class AppController:
 
     def _on_toggle_enabled(self, enabled: bool) -> None:
         self._enabled = enabled
+
+    def _on_toggle_startup(self, enable: bool) -> None:
+        ok = startup.enable_startup() if enable else startup.disable_startup()
+        if ok:
+            self.settings.start_with_windows = enable
+            self.settings_store.save(self.settings)
+        else:
+            # Revert checkbox if registry write failed
+            self.tray.set_startup_checked(not enable)
+            self.tray.notify("VoiceFlow", "Could not change startup setting")
 
     def _on_settings(self) -> None:
         # Settings dialog: future phase

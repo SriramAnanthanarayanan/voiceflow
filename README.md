@@ -48,7 +48,11 @@ The app appears as a green dot in the system tray:
 - **Red** — recording
 - **Gray** — disabled
 
-Tray menu: Enable/Disable, Settings, Exit.
+Tray menu: Enable/Disable, Settings, **Start with Windows** (checkbox), Exit.
+
+"Start with Windows" registers the app in the current user's registry Run key
+(`HKCU\...\CurrentVersion\Run`) using `pythonw.exe` + `launcher.pyw`, so it
+launches silently at login with no console window.
 
 ## Tests
 
@@ -92,6 +96,6 @@ Stored in SQLite (`voiceflow/config/voiceflow.db`):
 ## Roadmap
 
 - [x] Real whisper.cpp binary integration
+- [x] Start-with-Windows (tray menu toggle)
 - [ ] Settings dialog UI
-- [ ] Start-with-Windows registry entry
 - [ ] PyInstaller packaging
