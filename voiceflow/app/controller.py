@@ -2,6 +2,8 @@
 
 import threading
 
+import numpy as np
+
 from voiceflow.app.audio import AudioRecorder
 from voiceflow.app.clipboard import TextPaster
 from voiceflow.app.config import Settings, SettingsStore
@@ -30,7 +32,7 @@ class AppController:
         self.settings_store = SettingsStore()
         self.settings: Settings = self.settings_store.load()
 
-        self.recorder = AudioRecorder()
+        self.recorder = AudioRecorder(device_name=self.settings.input_device)
         self.transcriber = WhisperTranscriber(model=self.settings.whisper_model)
         self.paster = TextPaster(copy_only=self.settings.copy_only)
         self.overlay = Overlay()
@@ -103,6 +105,12 @@ class AppController:
 
         if len(audio) == 0:
             self._handle_error("No audio recorded")
+            return
+
+        peak = float(np.max(np.abs(audio)))
+        if peak < 0.001:
+            self._handle_error("No sound detected — check microphone")
+            logger.warning(f"Silent recording (peak={peak:.5f}); wrong input device?")
             return
 
         # Transcribe in worker thread — keep hotkey thread responsive

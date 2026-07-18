@@ -54,6 +54,7 @@ class AudioRecorder:
         self,
         sample_rate: int = SAMPLE_RATE,
         channels: int = CHANNELS,
+        device_name: str = "",
     ):
         """
         Initialize audio recorder.
@@ -61,9 +62,11 @@ class AudioRecorder:
         Args:
             sample_rate: Sample rate in Hz
             channels: Number of audio channels
+            device_name: Substring of input device name; empty = system default
         """
         self.sample_rate = sample_rate
         self.channels = channels
+        self.device_name = device_name
         self.buffer = AudioBuffer()
         self._recording = False
         self._stream: Optional[sd.InputStream] = None
@@ -110,6 +113,27 @@ class AudioRecorder:
         """Get any error that occurred during recording."""
         return self._error
 
+    def _resolve_device(self) -> Optional[int]:
+        """
+        Find input device index matching device_name substring.
+
+        Returns None (system default) if no name set or no match found.
+        """
+        if not self.device_name:
+            return None
+
+        wanted = self.device_name.lower()
+        for idx, dev in enumerate(sd.query_devices()):
+            if dev["max_input_channels"] > 0 and wanted in dev["name"].lower():
+                logger.debug(f"Using input device {idx}: {dev['name']}")
+                return idx
+
+        logger.warning(
+            f"Input device matching '{self.device_name}' not found; "
+            "falling back to system default"
+        )
+        return None
+
     def _record_loop(self) -> None:
         """Main recording loop (runs in background thread)."""
         try:
@@ -119,6 +143,7 @@ class AudioRecorder:
                 dtype=np.float32,
                 blocksize=CHUNK_SAMPLES,
                 latency="low",
+                device=self._resolve_device(),
             ) as stream:
                 self._stream = stream
                 logger.debug(f"Audio stream opened: {self.sample_rate}Hz, {self.channels}ch")

@@ -21,6 +21,7 @@ class Settings:
     copy_only: bool = False
     language: str = "auto"
     start_with_windows: bool = False
+    input_device: str = ""  # Substring of mic name; empty = system default
 
 
 class SettingsStore:
