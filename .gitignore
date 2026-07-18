@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+voiceflow/logs/
+voiceflow/config/*.db
+voiceflow/models/whisper/*.bin
+dist/
+build/
+*.spec
+.coverage
