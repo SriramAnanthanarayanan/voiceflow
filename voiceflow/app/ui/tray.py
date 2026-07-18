@@ -36,6 +36,7 @@ class SystemTray:
         on_exit: Optional[Callable[[], None]] = None,
         on_toggle_startup: Optional[Callable[[bool], None]] = None,
         startup_enabled: bool = False,
+        hotkey: str = "f9",
     ):
         """
         Initialize tray icon.
@@ -59,7 +60,7 @@ class SystemTray:
         self._icon_recording = _make_icon("#F44336")
 
         self._tray = QSystemTrayIcon(self._icon_active)
-        self._tray.setToolTip("VoiceFlow — hold Right Ctrl to dictate")
+        self._tray.setToolTip(f"VoiceFlow — hold {hotkey.title()} to dictate")
         self._build_menu()
 
     def _build_menu(self) -> None:

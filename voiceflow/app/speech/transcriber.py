@@ -1,5 +1,6 @@
 """Speech recognition using whisper.cpp."""
 
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,16 @@ logger = get_logger(__name__)
 
 # Hide console window when spawning whisper-cli.exe from a GUI app
 _CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
+
+# Whisper emits bracketed non-speech markers for silence/noise/music,
+# e.g. [BLANK_AUDIO], [MUSIC], (wind blowing), *silence*
+_NON_SPEECH_RE = re.compile(r"\[[^\]]*\]|\([^)]*\)|\*[^*]*\*")
+
+
+def strip_non_speech(text: str) -> str:
+    """Remove whisper's non-speech markers and collapse whitespace."""
+    cleaned = _NON_SPEECH_RE.sub(" ", text)
+    return " ".join(cleaned.split())
 
 
 @dataclass
@@ -109,7 +120,7 @@ class WhisperTranscriber:
         try:
             temp_audio = self._write_wav(audio)
             text = self._run_whisper(temp_audio, language)
-            text = text.strip()
+            text = strip_non_speech(text)
 
             if not text:
                 return TranscriptionResult(text="", error="Nothing recognized")

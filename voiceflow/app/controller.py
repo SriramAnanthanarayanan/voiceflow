@@ -40,6 +40,7 @@ class AppController:
             on_exit=self._on_exit,
             on_toggle_startup=self._on_toggle_startup,
             startup_enabled=startup.is_startup_enabled(),
+            hotkey=self.settings.hotkey,
         )
 
         self.hotkeys = HotkeyListener(hotkey=self.settings.hotkey)

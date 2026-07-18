@@ -10,7 +10,7 @@ CONFIG_DIR = APP_ROOT / "config"
 LOGS_DIR = APP_ROOT / "logs"
 
 # Hotkey
-DEFAULT_HOTKEY = "right ctrl"
+DEFAULT_HOTKEY = "f9"
 HOTKEY_TIMEOUT_MS = 100  # Check for release every 100ms
 
 # Audio

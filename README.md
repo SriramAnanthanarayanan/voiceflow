@@ -4,7 +4,7 @@ Offline-first voice dictation for Windows. Hold a hotkey, speak, release — tex
 
 ## How it works
 
-1. Hold **Right Ctrl**
+1. Hold **F9**
 2. Speak
 3. Release
 4. Transcribed text is pasted into the focused application
@@ -86,7 +86,7 @@ Stored in SQLite (`voiceflow/config/voiceflow.db`):
 
 | Setting | Default | Description |
 |---|---|---|
-| `hotkey` | `right ctrl` | Push-to-talk key |
+| `hotkey` | `f9` | Push-to-talk key |
 | `whisper_model` | `tiny` | Model size |
 | `auto_paste` | `true` | Paste after transcription |
 | `copy_only` | `false` | Copy to clipboard, don't paste |

@@ -2,7 +2,11 @@
 
 import numpy as np
 
-from voiceflow.app.speech.transcriber import TranscriptionResult, WhisperTranscriber
+from voiceflow.app.speech.transcriber import (
+    TranscriptionResult,
+    WhisperTranscriber,
+    strip_non_speech,
+)
 
 
 def test_result_success():
@@ -31,3 +35,19 @@ def test_transcribe_none_returns_error(tmp_path):
     transcriber = WhisperTranscriber(model_dir=tmp_path)
     result = transcriber.transcribe(None)
     assert not result.success
+
+
+def test_strip_non_speech_blank_audio():
+    assert strip_non_speech("[BLANK_AUDIO]") == ""
+
+
+def test_strip_non_speech_mixed():
+    assert strip_non_speech("[MUSIC] hello there (wind blowing) world") == "hello there world"
+
+
+def test_strip_non_speech_plain_text_untouched():
+    assert strip_non_speech("hello world") == "hello world"
+
+
+def test_strip_non_speech_asterisk_markers():
+    assert strip_non_speech("*silence*") == ""

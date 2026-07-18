@@ -25,12 +25,12 @@ class HotkeyListener:
     Runs in background thread. Calls callbacks for press/release.
     """
 
-    def __init__(self, hotkey: str = "right ctrl"):
+    def __init__(self, hotkey: str = "f9"):
         """
         Initialize hotkey listener.
 
         Args:
-            hotkey: Hotkey string (e.g., "right ctrl", "shift+alt+r")
+            hotkey: Single key name (e.g., "f9", "right ctrl", "pause")
         """
         self.hotkey = hotkey
         self._running = False
@@ -70,9 +70,13 @@ class HotkeyListener:
 
     def _listen_loop(self) -> None:
         """Main listener loop (runs in background thread)."""
+        press_hook = None
+        release_hook = None
         try:
-            keyboard.on_press_key(self.hotkey.split()[-1], self._on_key_press)
-            keyboard.on_release_key(self.hotkey.split()[-1], self._on_key_release)
+            # Full key name ("f9", "right ctrl") — must not be shortened,
+            # otherwise e.g. "ctrl" would match BOTH ctrl keys.
+            press_hook = keyboard.on_press_key(self.hotkey, self._on_key_press)
+            release_hook = keyboard.on_release_key(self.hotkey, self._on_key_release)
 
             while self._running:
                 threading.Event().wait(0.1)
@@ -80,6 +84,13 @@ class HotkeyListener:
         except Exception as e:
             logger.error(f"Hotkey listener error: {e}", exc_info=True)
             self._running = False
+        finally:
+            for hook in (press_hook, release_hook):
+                if hook is not None:
+                    try:
+                        keyboard.unhook(hook)
+                    except (KeyError, ValueError):
+                        pass
 
     def _on_key_press(self, _) -> None:
         """Handle key press event."""
