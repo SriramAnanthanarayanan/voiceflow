@@ -22,6 +22,7 @@ CHUNK_SAMPLES = int(SAMPLE_RATE * CHUNK_DURATION_MS / 1000)
 # Whisper
 DEFAULT_MODEL = "tiny"  # tiny, base, small, medium, large
 MODEL_CACHE_DIR = MODELS_DIR / "whisper"
+WHISPER_BIN = APP_ROOT / "bin" / "whisper" / "Release" / "whisper-cli.exe"
 
 # UI
 OVERLAY_WIDTH = 300

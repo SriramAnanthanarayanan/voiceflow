@@ -49,6 +49,11 @@ class AppController:
         """Start all background services."""
         self.tray.show()
         self.hotkeys.start()
+
+        if problem := self.transcriber.is_available():
+            logger.warning(f"Transcriber not ready: {problem}")
+            self.tray.notify("VoiceFlow — setup needed", problem)
+
         logger.info("VoiceFlow started")
 
     def stop(self) -> None:

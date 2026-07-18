@@ -1,18 +1,28 @@
 """Speech recognition using whisper.cpp."""
 
 import subprocess
-import json
+import sys
 import tempfile
 from pathlib import Path
 from dataclasses import dataclass
 from typing import Optional
 
 import numpy as np
+import scipy.io.wavfile as wavfile
 
 from voiceflow.app.utils.logging import get_logger
-from voiceflow.app.utils.constants import DEFAULT_MODEL, SAMPLE_RATE, MODEL_CACHE_DIR
+from voiceflow.app.utils.constants import (
+    DEFAULT_MODEL,
+    SAMPLE_RATE,
+    MODEL_CACHE_DIR,
+    WHISPER_BIN,
+    TRANSCRIPTION_TIMEOUT_S,
+)
 
 logger = get_logger(__name__)
+
+# Hide console window when spawning whisper-cli.exe from a GUI app
+_CREATE_NO_WINDOW = 0x08000000 if sys.platform == "win32" else 0
 
 
 @dataclass
@@ -32,27 +42,47 @@ class TranscriptionResult:
 
 class WhisperTranscriber:
     """
-    Transcribes audio using whisper.cpp.
+    Transcribes audio using the whisper.cpp CLI binary.
 
-    Offline, local speech recognition.
+    Offline, local speech recognition. Spawns whisper-cli.exe per request;
+    the tiny/base models load in well under a second on modern CPUs.
     """
 
     def __init__(
         self,
         model: str = DEFAULT_MODEL,
         model_dir: Path = MODEL_CACHE_DIR,
+        binary_path: Path = WHISPER_BIN,
     ):
         """
         Initialize transcriber.
 
         Args:
             model: Model size (tiny, base, small, medium, large)
-            model_dir: Directory to cache models
+            model_dir: Directory containing ggml model files
+            binary_path: Path to whisper-cli executable
         """
         self.model = model
         self.model_dir = Path(model_dir)
+        self.binary_path = Path(binary_path)
         self.model_dir.mkdir(parents=True, exist_ok=True)
-        self._model_path = self._get_model_path()
+        self._model_path = self._resolve_model_path()
+
+    def is_available(self) -> Optional[str]:
+        """
+        Check binary and model exist.
+
+        Returns:
+            None if ready, otherwise a human-readable problem description.
+        """
+        if not self.binary_path.exists():
+            return f"whisper-cli not found: {self.binary_path}"
+        if not self._model_path.exists():
+            return (
+                f"Model '{self.model}' missing. Download ggml-{self.model}.bin "
+                f"into {self.model_dir}"
+            )
+        return None
 
     def transcribe(
         self,
@@ -63,93 +93,102 @@ class WhisperTranscriber:
         Transcribe audio to text.
 
         Args:
-            audio: Audio numpy array (float32)
+            audio: Audio numpy array (float32, mono, 16 kHz)
             language: Language code (e.g., 'en', 'auto')
 
         Returns:
             TranscriptionResult with transcribed text
         """
         if audio is None or len(audio) == 0:
-            return TranscriptionResult(
-                text="",
-                error="No audio provided",
-            )
+            return TranscriptionResult(text="", error="No audio provided")
 
+        if problem := self.is_available():
+            return TranscriptionResult(text="", error=problem)
+
+        temp_audio: Optional[Path] = None
         try:
-            # Write audio to temporary WAV file
-            with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                import scipy.io.wavfile as wavfile
-                wavfile.write(f.name, SAMPLE_RATE, audio)
-                temp_audio_path = f.name
+            temp_audio = self._write_wav(audio)
+            text = self._run_whisper(temp_audio, language)
+            text = text.strip()
 
-            result = self._run_whisper(temp_audio_path, language)
-
-            # Clean up
-            Path(temp_audio_path).unlink(missing_ok=True)
-
-            return result
-
-        except Exception as e:
-            logger.error(f"Transcription error: {e}", exc_info=True)
-            return TranscriptionResult(
-                text="",
-                error=str(e),
-            )
-
-    def _get_model_path(self) -> Path:
-        """Get or download model file."""
-        model_file = self.model_dir / f"ggml-{self.model}.bin"
-
-        if model_file.exists():
-            logger.debug(f"Using cached model: {model_file}")
-            return model_file
-
-        logger.warning(f"Model not found: {model_file}")
-        logger.info("Download from: https://huggingface.co/ggerganov/whisper.cpp/")
-        # For now, return path anyway (will error during transcribe)
-        return model_file
-
-    def _run_whisper(self, audio_path: str, language: str) -> TranscriptionResult:
-        """Run whisper.cpp command-line tool."""
-        # Note: This requires whisper.cpp to be built and available
-        # For now, we'll use a mock implementation that shows the interface
-
-        try:
-            # Placeholder: actual implementation would call whisper binary
-            # cmd = [
-            #     "whisper",
-            #     audio_path,
-            #     "--model", str(self._model_path),
-            #     "--output-format", "json",
-            #     "--output-dir", str(tempfile.gettempdir()),
-            # ]
-
-            logger.warning("Whisper.cpp not installed - using mock transcription")
-            # Mock transcription for development
-            text = f"[Mock transcription of {audio_path}]"
+            if not text:
+                return TranscriptionResult(text="", error="Nothing recognized")
 
             return TranscriptionResult(
                 text=text,
                 language=language,
                 word_count=len(text.split()),
-                confidence=0.95,
             )
 
-        except subprocess.CalledProcessError as e:
-            logger.error(f"Whisper command failed: {e}")
-            return TranscriptionResult(
-                text="",
-                error=f"Transcription failed: {e}",
+        except subprocess.TimeoutExpired:
+            logger.error("Transcription timed out")
+            return TranscriptionResult(text="", error="Transcription timed out")
+        except Exception as e:
+            logger.error(f"Transcription error: {e}", exc_info=True)
+            return TranscriptionResult(text="", error=str(e))
+        finally:
+            if temp_audio:
+                temp_audio.unlink(missing_ok=True)
+                temp_audio.with_suffix(".wav.txt").unlink(missing_ok=True)
+
+    def _write_wav(self, audio: np.ndarray) -> Path:
+        """Write float32 audio to a temporary 16-bit WAV file."""
+        pcm16 = np.clip(audio * 32767, -32768, 32767).astype(np.int16)
+        fd, name = tempfile.mkstemp(suffix=".wav", prefix="voiceflow_")
+        import os
+        os.close(fd)
+        path = Path(name)
+        wavfile.write(path, SAMPLE_RATE, pcm16)
+        return path
+
+    def _run_whisper(self, audio_path: Path, language: str) -> str:
+        """Run whisper-cli and return transcribed text from its output file."""
+        cmd = [
+            str(self.binary_path),
+            "-m", str(self._model_path),
+            "-f", str(audio_path),
+            "--no-timestamps",
+            "--no-prints",
+            "--output-txt",
+            "--output-file", str(audio_path),  # writes <audio_path>.txt
+        ]
+        if language and language != "auto":
+            cmd += ["--language", language]
+
+        logger.debug(f"Running: {' '.join(cmd)}")
+        result = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=TRANSCRIPTION_TIMEOUT_S,
+            creationflags=_CREATE_NO_WINDOW,
+        )
+
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"whisper-cli failed (exit {result.returncode}): "
+                f"{result.stderr.strip()[:200]}"
             )
-        except FileNotFoundError:
-            logger.error("Whisper.cpp not found")
-            return TranscriptionResult(
-                text="",
-                error="Whisper.cpp not installed",
-            )
+
+        txt_file = audio_path.with_suffix(".wav.txt")
+        if txt_file.exists():
+            return txt_file.read_text(encoding="utf-8")
+
+        # Fallback: parse stdout (transcript lines)
+        return result.stdout
+
+    def _resolve_model_path(self) -> Path:
+        """Get expected model file path."""
+        model_file = self.model_dir / f"ggml-{self.model}.bin"
+        if not model_file.exists():
+            logger.warning(f"Model not found: {model_file}")
+            logger.info("Download from: https://huggingface.co/ggerganov/whisper.cpp/")
+        return model_file
 
     def set_model(self, model: str) -> None:
-        """Change model (requires reload)."""
+        """Change model (takes effect on next transcription)."""
         self.model = model
-        self._model_path = self._get_model_path()
+        self._model_path = self._resolve_model_path()
         logger.info(f"Model changed to: {model}")

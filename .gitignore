@@ -5,6 +5,7 @@ __pycache__/
 voiceflow/logs/
 voiceflow/config/*.db
 voiceflow/models/whisper/*.bin
+voiceflow/bin/
 dist/
 build/
 *.spec

@@ -25,14 +25,16 @@ python -m venv .venv
 pip install -r requirements.txt
 ```
 
-### Whisper model
+### Whisper binary + model
 
-Download a ggml model into `voiceflow/models/whisper/`:
+Two downloads are required (both offline after setup):
 
-- [ggml-tiny.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin) (~75 MB, fastest)
-- [ggml-base.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin) (~142 MB, more accurate)
+1. **whisper.cpp binary** — extract [whisper-bin-x64.zip](https://github.com/ggml-org/whisper.cpp/releases/latest) into `voiceflow/bin/whisper/` so that `voiceflow/bin/whisper/Release/whisper-cli.exe` exists.
+2. **Model file** — download into `voiceflow/models/whisper/`:
+   - [ggml-tiny.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin) (~75 MB, fastest)
+   - [ggml-base.bin](https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin) (~142 MB, more accurate)
 
-> **Note:** whisper.cpp binary integration is in progress — transcription currently returns mock output until the binary is wired up.
+The app checks both at startup and shows a tray notification if anything is missing.
 
 ## Run
 
@@ -89,7 +91,7 @@ Stored in SQLite (`voiceflow/config/voiceflow.db`):
 
 ## Roadmap
 
-- [ ] Real whisper.cpp binary integration
+- [x] Real whisper.cpp binary integration
 - [ ] Settings dialog UI
 - [ ] Start-with-Windows registry entry
 - [ ] PyInstaller packaging
